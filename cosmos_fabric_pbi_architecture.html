@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cosmos DB → Fabric → Power BI · Architecture Reference</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap');
+
+  :root {
+    --bg: #090d14;
+    --bg2: #0d1320;
+    --bg3: #111928;
+    --az: #0d2440;
+    --az-border: #1e5080;
+    --az-accent: #3b9eff;
+    --fb: #160d2e;
+    --fb-border: #5a3590;
+    --fb-accent: #a67cff;
+    --cn: #0a1e14;
+    --cn-border: #2a6a4a;
+    --cn-accent: #4ecb8d;
+    --gold: #f5c542;
+    --red: #ff5454;
+    --orange: #ff8c42;
+    --muted: #6b7a99;
+    --text: #d4ddf7;
+    --text2: #8a9bc0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 28px 32px;
+    min-width: 900px;
+  }
+
+  /* ── Header ── */
+  .header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    border-bottom: 1px solid #1e2d4a; padding-bottom: 18px; margin-bottom: 26px;
+  }
+  .header-title { font-size: 18px; font-weight: 700; color: #fff; letter-spacing: -.3px; }
+  .header-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .header-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .hbadge { font-size: 9px; font-weight: 700; padding: 2px 8px; border-radius: 3px; text-transform: uppercase; letter-spacing: .5px; }
+  .hb-az { background: #0d2240; border: 1px solid var(--az-accent); color: var(--az-accent); }
+  .hb-fb { background: #160d2e; border: 1px solid var(--fb-accent); color: var(--fb-accent); }
+  .hb-pbi { background: #1a1200; border: 1px solid var(--gold); color: var(--gold); }
+  .meta { text-align: right; font-size: 10px; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+
+  /* ── Section headers ── */
+  .sec { margin-bottom: 28px; }
+  .sec-head {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 14px;
+  }
+  .sec-head::before { content: ''; display: block; width: 3px; height: 16px; border-radius: 2px; }
+  .sec-head.az::before { background: var(--az-accent); }
+  .sec-head.perm::before { background: var(--orange); }
+  .sec-head.cost::before { background: var(--gold); }
+  .sec-num { font-family: 'IBM Plex Mono', monospace; font-size: 18px; font-weight: 600; color: #fff; }
+
+  /* ── Diagram ── */
+  .diagram { display: flex; flex-direction: column; gap: 6px; }
+  .zone-row { display: flex; gap: 0; }
+  .zone-label {
+    writing-mode: vertical-rl; transform: rotate(180deg);
+    font-size: 8px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;
+    width: 26px; display: flex; align-items: center; justify-content: center;
+    border-radius: 5px 0 0 5px; flex-shrink: 0;
+  }
+  .zl-az { background: var(--az); color: var(--az-accent); border: 1px solid var(--az-border); border-right: none; }
+  .zl-fb { background: var(--fb); color: var(--fb-accent); border: 1px solid var(--fb-border); border-right: none; }
+  .zl-cn { background: var(--cn); color: var(--cn-accent); border: 1px solid var(--cn-border); border-right: none; }
+  .zone-body {
+    flex: 1; padding: 12px 14px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .zb-az { background: var(--az); border: 1px solid var(--az-border); border-left: none; border-radius: 0 7px 7px 0; }
+  .zb-fb { background: var(--fb); border: 1px solid var(--fb-border); border-left: none; border-radius: 0 7px 7px 0; flex-direction: column; align-items: stretch; gap: 10px; }
+  .zb-cn { background: var(--cn); border: 1px solid var(--cn-border); border-left: none; border-radius: 0 7px 7px 0; }
+
+  .node {
+    background: var(--bg3); border-radius: 6px; padding: 8px 12px;
+    text-align: center; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    min-width: 108px;
+  }
+  .node-icon { font-size: 20px; }
+  .node-title { font-size: 10.5px; font-weight: 700; }
+  .node-sub { font-size: 8px; color: var(--text2); }
+  .node-tag { font-size: 7.5px; margin-top: 2px; padding: 1px 5px; border-radius: 3px; font-weight: 600; }
+
+  .n-cosmos { border: 1.5px solid var(--az-accent); }
+  .n-cosmos .node-title { color: #70caff; }
+  .n-cosmos .node-tag { background: #0d2d50; color: #70caff; }
+  .n-mirror { border: 1.5px solid #9c27b0; }
+  .n-mirror .node-title { color: #cc7fff; }
+  .n-mirror .node-tag { background: #2a0944; color: #cc7fff; }
+  .n-lake { border: 1.5px solid #7c3aed; }
+  .n-lake .node-title { color: var(--fb-accent); }
+  .n-lake .node-tag { background: #1e0a44; color: var(--fb-accent); }
+  .n-sql { border: 1.5px solid #5b6bd5; }
+  .n-sql .node-title { color: #8b9cf7; }
+  .n-sem { border: 1.5px solid #3b6fe0; }
+  .n-sem .node-title { color: #7aabff; }
+  .n-sem .node-tag { background: #0d2050; color: #7aabff; }
+  .n-pbi { border: 1.5px solid var(--gold); }
+  .n-pbi .node-title { color: var(--gold); }
+  .n-pbi .node-tag { background: #2a1e00; color: var(--gold); }
+  .n-user { border: 1.5px solid var(--cn-accent); }
+  .n-user .node-title { color: var(--cn-accent); }
+  .n-fut { border: 1.5px dashed var(--orange); }
+  .n-fut .node-title { color: var(--orange); }
+  .n-fut .node-tag { background: #2a1200; color: var(--orange); }
+
+  .arrow { color: var(--muted); font-size: 15px; flex-shrink: 0; }
+  .arr-az { color: var(--az-accent); }
+  .arr-fb { color: var(--fb-accent); }
+  .arr-cn { color: var(--cn-accent); }
+
+  .flow-arrow {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 4px 0; color: var(--muted); font-size: 9px;
+  }
+  .flow-line { height: 24px; width: 2px; border-radius: 2px; }
+  .flow-line-fb { background: linear-gradient(180deg, var(--az-accent), var(--fb-accent)); }
+  .flow-line-cn { background: linear-gradient(180deg, var(--fb-accent), var(--cn-accent)); }
+  .flow-label { font-size: 9px; color: var(--muted); background: var(--bg2); padding: 2px 8px; border-radius: 3px; border: 1px solid #1e2d4a; }
+
+  .ws-strip {
+    background: #0f0820; border: 1px solid var(--fb-border); border-radius: 5px;
+    padding: 8px 11px;
+  }
+  .ws-strip-title { font-size: 9.5px; font-weight: 700; color: var(--fb-accent); margin-bottom: 6px; }
+  .ws-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+  .ws-chip { background: #0a1510; border: 1px solid var(--cn-border); border-radius: 11px; padding: 2px 9px; font-size: 8px; color: var(--cn-accent); font-weight: 600; }
+  .ws-note { font-size: 8px; color: var(--muted); margin-top: 5px; }
+
+  .pipe-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .auth-pill { background: #0a1e30; border: 1px solid var(--az-border); border-radius: 5px; padding: 6px 10px; font-size: 8.5px; color: #70caff; min-width: 140px; }
+  .auth-pill span { display: block; color: var(--muted); font-size: 7.5px; margin-top: 1px; }
+
+  /* ── Permission grid ── */
+  .perm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (max-width: 800px) { .perm-grid { grid-template-columns: repeat(2, 1fr); } }
+  .pcard {
+    background: var(--bg2); border: 1px solid #1e2d4a; border-radius: 7px; padding: 10px 12px;
+  }
+  .pcard-title { font-size: 10px; font-weight: 700; color: #a0b8e0; margin-bottom: 7px; display: flex; align-items: center; gap: 5px; }
+  .prow { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .prole { font-size: 9px; color: var(--text2); }
+  .badge { font-size: 7.5px; padding: 1px 6px; border-radius: 3px; font-weight: 700; white-space: nowrap; font-family: 'IBM Plex Mono', monospace; }
+  .b-adm { background: #3a0a0a; border: 1px solid #8b2020; color: #ff9090; }
+  .b-cnt { background: #2a1400; border: 1px solid #8b4820; color: #ffb070; }
+  .b-rd  { background: #0a2415; border: 1px solid #1e6040; color: #5ed4a0; }
+  .b-no  { background: #1a1e26; border: 1px solid #2a3040; color: #5a6880; }
+  .b-fut { background: #1e0a34; border: 1px solid #6a3a9a; color: #b48cff; }
+  .pnote { font-size: 8px; color: var(--muted); margin-top: 5px; padding-top: 5px; border-top: 1px solid #1a2030; }
+
+  .fut-banner {
+    background: #150e04; border: 1px dashed #8b5a20; border-radius: 6px;
+    padding: 8px 12px; font-size: 9px; color: #cc8840; margin-top: 10px; line-height: 1.7;
+  }
+  .fut-banner strong { color: var(--orange); }
+
+  /* ── Cost tables ── */
+  .cost-label { font-size: 10px; color: var(--text2); margin: 14px 0 6px; }
+  .cost-label strong { color: #c0d4f0; }
+  .cost-label .assumption { font-size: 8.5px; color: var(--muted); margin-left: 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #0d1828; color: #7090b8; font-size: 9.5px; font-weight: 700; padding: 6px 10px; text-align: left; border-bottom: 1px solid #1a2d44; letter-spacing: .5px; text-transform: uppercase; font-family: 'IBM Plex Mono', monospace; }
+  td { font-size: 9.5px; padding: 6px 10px; border-bottom: 1px solid #111928; vertical-align: top; }
+  tr:hover td { background: #0d1520; }
+  .td-driver { color: #ff8c60; }
+  .td-amt { font-weight: 700; color: var(--gold); font-family: 'IBM Plex Mono', monospace; }
+  .td-note { color: var(--muted); font-size: 8.5px; }
+  tr.hl td { background: #0a0f18; }
+  tr.tot td { background: #0d1f38; font-weight: 700; border-top: 2px solid var(--az-accent); }
+  tr.tot .td-amt { color: #a0d4ff; font-size: 10px; }
+  .saved { color: var(--cn-accent) !important; }
+
+  .divider { height: 1px; background: #1a2030; margin: 22px 0; }
+  .foot { font-size: 8.5px; color: #4a5a7a; margin-top: 10px; line-height: 1.8; font-family: 'IBM Plex Mono', monospace; }
+  .foot strong { color: #6a80aa; }
+</style>
+</head>
+<body>
+
+<!-- ── HEADER ── -->
+<div class="header">
+  <div>
+    <div class="header-title">Azure Cosmos DB → Microsoft Fabric → Power BI</div>
+    <div class="header-sub">Architecture Reference · Permission Flow · Cost Implications</div>
+    <div class="header-badges">
+      <span class="hbadge hb-az">Azure Cosmos DB · Core SQL</span>
+      <span class="hbadge hb-fb">Microsoft Fabric · F64</span>
+      <span class="hbadge hb-pbi">Power BI · ~100 Users</span>
+    </div>
+  </div>
+  <div class="meta">
+    Multi-workspace · Workload-based<br>
+    Same Azure Tenant<br>
+    Auth: Connection String
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════
+     SECTION 1: ARCHITECTURE DIAGRAM
+════════════════════════════════════════ -->
+<div class="sec">
+  <div class="sec-head az"><span class="sec-num">01</span> Architecture Diagram</div>
+  <div class="diagram">
+
+    <!-- Azure Zone -->
+    <div class="zone-row">
+      <div class="zone-label zl-az">Azure</div>
+      <div class="zone-body zb-az">
+        <div class="node n-cosmos">
+          <div class="node-icon">🌐</div>
+          <div class="node-title">Azure Cosmos DB</div>
+          <div class="node-sub">Core SQL / NoSQL API</div>
+          <div class="node-tag">Same Tenant · East US</div>
+        </div>
+        <div class="arrow arr-az">⟶</div>
+        <div class="auth-pill">
+          🔑 Auth: Connection String
+          <span>Stored in Fabric Mirroring config</span>
+          <span style="color:#e06060;margin-top:2px">⚠ Rotate string regularly</span>
+        </div>
+        <div class="arrow arr-az">⟶</div>
+        <div style="font-size:9px;color:#70caff;text-align:center;line-height:1.6">
+          Change Feed<br><span style="color:var(--muted)">continuous replication</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Arrow: Azure → Fabric -->
+    <div class="flow-arrow">
+      <div class="flow-line flow-line-fb"></div>
+      <div class="flow-label">Continuous replication via Change Feed → OneLake (Delta Parquet)</div>
+      <div class="flow-line flow-line-fb"></div>
+    </div>
+
+    <!-- Fabric Zone -->
+    <div class="zone-row">
+      <div class="zone-label zl-fb">Fabric</div>
+      <div class="zone-body zb-fb">
+
+        <!-- Multi-workspace strip -->
+        <div class="ws-strip">
+          <div class="ws-strip-title">🗂 Multi-Workspace · Workload-based (each workspace is fully isolated)</div>
+          <div class="ws-chips">
+            <div class="ws-chip">📊 Finance WS</div>
+            <div class="ws-chip">🏥 Operations WS</div>
+            <div class="ws-chip">🛒 Sales WS</div>
+            <div class="ws-chip">👥 HR WS</div>
+            <div class="ws-chip">+ more workloads</div>
+          </div>
+          <div class="ws-note">Each workspace contains its own: Mirrored DB → OneLake → SQL Endpoint → Semantic Model → Power BI Reports</div>
+        </div>
+
+        <!-- Fabric pipeline nodes -->
+        <div class="pipe-row">
+          <div class="node n-mirror">
+            <div class="node-icon">🔄</div>
+            <div class="node-title">Fabric Mirroring</div>
+            <div class="node-sub">Mirrored Database item</div>
+            <div class="node-tag">Admin / Contributor</div>
+          </div>
+          <div class="arrow arr-fb">→</div>
+          <div class="node n-lake">
+            <div class="node-icon">🏔</div>
+            <div class="node-title">OneLake</div>
+            <div class="node-sub">Delta Parquet format</div>
+            <div class="node-tag">Workspace-level access</div>
+          </div>
+          <div class="arrow arr-fb">→</div>
+          <div class="node n-sql">
+            <div class="node-icon">🔍</div>
+            <div class="node-title">SQL Analytics Endpoint</div>
+            <div class="node-sub">Auto-provisioned · read-only</div>
+          </div>
+          <div class="arrow arr-fb">→</div>
+          <div class="node n-sem">
+            <div class="node-icon">📐</div>
+            <div class="node-title">Semantic Model</div>
+            <div class="node-sub">Direct Lake mode</div>
+            <div class="node-tag">Power BI Dataset</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Arrow: Fabric → Consumers -->
+    <div class="flow-arrow">
+      <div class="flow-line flow-line-cn"></div>
+      <div class="flow-label">Direct Lake connection · Power BI reports</div>
+      <div class="flow-line flow-line-cn"></div>
+    </div>
+
+    <!-- Consumer Zone -->
+    <div class="zone-row">
+      <div class="zone-label zl-cn">Consumers</div>
+      <div class="zone-body zb-cn">
+        <div class="node n-pbi">
+          <div class="node-icon">📊</div>
+          <div class="node-title">Power BI Reports</div>
+          <div class="node-sub">Per workload workspace</div>
+          <div class="node-tag">~100 users · F64 covered</div>
+        </div>
+        <div class="arrow arr-cn">→</div>
+        <div class="node n-user">
+          <div class="node-icon">👤</div>
+          <div class="node-title">Business Users</div>
+          <div class="node-sub">Fabric Workspace Viewer</div>
+        </div>
+        <div class="arrow arr-cn">→</div>
+        <div class="node n-fut">
+          <div class="node-icon">🔒</div>
+          <div class="node-title">RLS / Guest Access</div>
+          <div class="node-sub">Not yet configured</div>
+          <div class="node-tag">Future Consideration</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /diagram -->
+</div><!-- /sec -->
+
+
+<!-- ══════════════════════════════════════
+     SECTION 2: PERMISSION FLOW
+════════════════════════════════════════ -->
+<div class="sec">
+  <div class="sec-head perm"><span class="sec-num">02</span> Permission Flow</div>
+
+  <div class="perm-grid">
+
+    <div class="pcard">
+      <div class="pcard-title">🌐 Cosmos DB Layer</div>
+      <div class="prow"><span class="prole">Fabric Mirroring (Connection String)</span><span class="badge b-rd">READ</span></div>
+      <div class="prow"><span class="prole">DBA / App Team</span><span class="badge b-adm">MANAGE</span></div>
+      <div class="prow"><span class="prole">No other identity access</span><span class="badge b-no">NONE</span></div>
+      <div class="pnote">⚠ Connection string is stored as a Fabric data source secret. Rotate it on a schedule and consider migrating to Managed Identity in future.</div>
+    </div>
+
+    <div class="pcard">
+      <div class="pcard-title">🔄 Fabric Mirroring Item</div>
+      <div class="prow"><span class="prole">Workspace Admin</span><span class="badge b-adm">CREATE / DELETE</span></div>
+      <div class="prow"><span class="prole">Workspace Contributor</span><span class="badge b-cnt">CREATE / EDIT</span></div>
+      <div class="prow"><span class="prole">Workspace Member</span><span class="badge b-rd">VIEW STATUS</span></div>
+      <div class="prow"><span class="prole">Workspace Viewer</span><span class="badge b-no">NO ACCESS</span></div>
+      <div class="pnote">Only Admin/Contributor can create or modify the mirrored database item. Viewer role cannot see or interact with it.</div>
+    </div>
+
+    <div class="pcard">
+      <div class="pcard-title">🏔 OneLake / Delta Tables</div>
+      <div class="prow"><span class="prole">Admin / Member / Contributor</span><span class="badge b-rd">READ</span></div>
+      <div class="prow"><span class="prole">Workspace Viewer</span><span class="badge b-no">NO DIRECT ACCESS</span></div>
+      <div class="prow"><span class="prole">Item-level permissions</span><span class="badge b-no">NOT CONFIGURED</span></div>
+      <div class="pnote">Access is governed at workspace level only. No item-level shortcuts or share links are configured at this time.</div>
+    </div>
+
+    <div class="pcard">
+      <div class="pcard-title">🔍 SQL Analytics Endpoint</div>
+      <div class="prow"><span class="prole">Admin / Member / Contributor</span><span class="badge b-rd">READ via SQL</span></div>
+      <div class="prow"><span class="prole">Workspace Viewer</span><span class="badge b-no">NO DIRECT SQL</span></div>
+      <div class="prow"><span class="prole">Write operations</span><span class="badge b-no">BLOCKED</span></div>
+      <div class="pnote">Auto-provisioned when mirrored DB is created. Read-only by design — cannot write back to OneLake through this endpoint.</div>
+    </div>
+
+    <div class="pcard">
+      <div class="pcard-title">📐 Semantic Model</div>
+      <div class="prow"><span class="prole">Workspace Admin / Member</span><span class="badge b-adm">BUILD + RESHARE</span></div>
+      <div class="prow"><span class="prole">Workspace Contributor</span><span class="badge b-cnt">BUILD</span></div>
+      <div class="prow"><span class="prole">Workspace Viewer</span><span class="badge b-rd">READ via Reports</span></div>
+      <div class="prow"><span class="prole">Row-Level Security (RLS)</span><span class="badge b-fut">FUTURE</span></div>
+      <div class="pnote">Direct Lake mode — queries go straight to OneLake, no import needed. If per-dept data isolation is required, RLS rules should be added here.</div>
+    </div>
+
+    <div class="pcard">
+      <div class="pcard-title">📊 Power BI Reports</div>
+      <div class="prow"><span class="prole">Business Users (~100)</span><span class="badge b-rd">VIEWER</span></div>
+      <div class="prow"><span class="prole">Report Authors</span><span class="badge b-cnt">CONTRIBUTOR</span></div>
+      <div class="prow"><span class="prole">External / Guest Users</span><span class="badge b-fut">FUTURE</span></div>
+      <div class="prow"><span class="prole">Service Principal / MI</span><span class="badge b-fut">FUTURE</span></div>
+      <div class="pnote">F64 covers all 100 viewers as Fabric Free — no Pro license needed to consume reports. Only report creators (~5 users) need Power BI Pro ($14/user/mo as of Apr 2025).</div>
+    </div>
+
+  </div>
+
+  <div class="fut-banner">
+    <strong>Future Considerations &amp; Security Recommendations:</strong><br>
+    1 · Migrate Cosmos DB auth from <strong>Connection String → Managed Identity</strong> (eliminates secret rotation risk) &nbsp;|&nbsp;
+    2 · Configure <strong>RLS on the Semantic Model</strong> if per-user or per-department data isolation is required &nbsp;|&nbsp;
+    3 · Enable <strong>item-level permissions on OneLake</strong> if cross-workspace sharing of specific tables is needed &nbsp;|&nbsp;
+    4 · Set up <strong>Azure B2B guest access</strong> if external users need to consume reports
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════
+     SECTION 3: COST IMPLICATIONS
+════════════════════════════════════════ -->
+<div class="sec">
+  <div class="sec-head cost"><span class="sec-num">03</span> Cost Implications</div>
+
+  <!-- Part A -->
+  <div class="cost-label"><strong>Part A — Cost Drivers by Layer</strong> (qualitative breakdown)</div>
+  <table>
+    <tr>
+      <th style="width:18%">Layer</th>
+      <th style="width:22%">Cost Driver</th>
+      <th style="width:28%">Your Setup</th>
+      <th>Notes &amp; Optimizations</th>
+    </tr>
+    <tr>
+      <td><strong>Azure Cosmos DB</strong></td>
+      <td class="td-driver">RU/s + Storage + Change Feed reads</td>
+      <td>Mirroring adds ~10–15% extra RU overhead via continuous change feed polling</td>
+      <td class="td-note">Monitor in Azure Cost Management. Impact depends on data change velocity and collection size.</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>Fabric Mirroring</strong></td>
+      <td class="td-driver">CU-hours from F64 pool</td>
+      <td>No separate line-item charge — compute is consumed from your F64 capacity</td>
+      <td class="td-note">Shares the same CU pool as Notebooks, Pipelines, and Dataflows.</td>
+    </tr>
+    <tr>
+      <td><strong>OneLake Storage</strong></td>
+      <td class="td-driver">$0.023 / GB / month</td>
+      <td>Very low cost — Delta Parquet compresses JSON/document data 3–5×</td>
+      <td class="td-note">Same pricing tier as ADLS Gen2. Historical data accumulates; consider retention policies.</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>Fabric F64 Capacity</strong></td>
+      <td class="td-driver">CU-hours (1-Year Reserved)</td>
+      <td>Dominant cost — 64 CUs shared across all multi-workspace workloads. <span style="color:#4ecb8d;font-weight:700">Reserved pricing active.</span></td>
+      <td class="td-note">Reserved 1-yr already applied (~40% cheaper than PAYG). Cannot pause reserved capacity — commitment is fixed.</td>
+    </tr>
+    <tr>
+      <td><strong>Power BI Licenses</strong></td>
+      <td class="td-driver">Pro = $14/user/mo (Apr 2025)</td>
+      <td><span class="saved">✓ Viewers (95) — FREE with F64</span><br><span style="color:var(--gold)">Creators (~5) — $14/user/mo = $70/mo</span></td>
+      <td class="td-note">F64 eliminates Pro licenses for all report consumers. Only authors/creators still need Pro. Without F64, 100 × $14 = $1,400/mo.</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>SQL Analytics Endpoint</strong></td>
+      <td class="td-driver">CU-hours from F64 pool</td>
+      <td>No separate charge — auto-provisioned and included in Fabric</td>
+      <td class="td-note">Read-only endpoint; compute cost is minimal vs. active query load.</td>
+    </tr>
+    <tr>
+      <td><strong>Azure Egress</strong></td>
+      <td class="td-driver">~$0.087/GB cross-region</td>
+      <td>~$0 if Cosmos DB and Fabric capacity are in the same Azure region</td>
+      <td class="td-note">Verify both are in the same region (e.g., East US). Cross-region adds meaningful cost at scale.</td>
+    </tr>
+  </table>
+
+  <!-- Part B -->
+  <div class="cost-label" style="margin-top:18px">
+    <strong>Part B — Fabric Monthly Estimate (your scope)</strong>
+    <span class="assumption">500 GB Cosmos DB · East US · F64 Reserved · ~100 viewers + ~5 creators · same region</span>
+  </div>
+  <table>
+    <tr>
+      <th style="width:30%">Component</th>
+      <th style="width:32%">Assumption</th>
+      <th>Estimated Monthly Cost (USD)</th>
+    </tr>
+    <tr class="hl">
+      <td><strong>Fabric F64 — 1-Year Reserved ✅ YOUR PLAN</strong></td>
+      <td>64 CUs × ~$0.108/CU-hr (reserved) × 730 hrs</td>
+      <td class="td-amt" style="color:#4ecb8d">~$5,000 / mo</td>
+    </tr>
+    <tr>
+      <td><strong>Fabric F64 — PAYG (reference only)</strong></td>
+      <td>64 CUs × $0.18/CU-hr × 730 hrs</td>
+      <td class="td-amt" style="color:var(--muted);text-decoration:line-through">~$8,410 / mo</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>OneLake Storage</strong></td>
+      <td>500 GB Cosmos → ~150 GB Delta Parquet (3–5× compression) × $0.023</td>
+      <td class="td-amt">~$4 / mo</td>
+    </tr>
+    <tr>
+      <td><strong>Power BI Pro — report creators only</strong></td>
+      <td>~5 creators × $14/user/mo</td>
+      <td class="td-amt">~$70 / mo</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>Power BI Pro — viewers (if NOT on F64)</strong></td>
+      <td>100 viewers × $14/user</td>
+      <td class="td-amt saved">$1,400/mo — SAVED with F64</td>
+    </tr>
+    <tr class="tot">
+      <td colspan="2">💡 Your Total Fabric Monthly Cost (Reserved)</td>
+      <td class="td-amt" style="color:#4ecb8d">~$5,074 / mo · saving ~$3,410/mo vs PAYG</td>
+    </tr>
+  </table>
+
+  <div class="foot">
+    * F64 pricing based on Microsoft Fabric public pricing — East US region, as of 2025. Verify current rates at azure.microsoft.com/pricing/details/microsoft-fabric<br>
+    * F64 is a shared pool — all workspaces (Finance, Ops, Sales, HR) + mirroring + PBI reports draw from the same 64 CUs<br>
+    * <strong>Reserved commitment:</strong> 1-year reservation is fixed — capacity cannot be paused or scaled down mid-term without penalty<br>
+    * <strong>Cost tip 1:</strong> Monitor CU utilization in Fabric Admin Portal — if consistently under 50%, plan to right-size to F32 at next renewal (~$2,500/mo reserved)<br>
+    * <strong>Cost tip 2:</strong> At renewal, evaluate if F64 is still right-sized — multi-workspace growth may justify F128, or lower utilization may allow stepping down to F32<br>
+    * <strong>Savings already captured:</strong> Reserved pricing saves ~$3,410/mo vs PAYG equivalent — approximately $40,920/yr
+  </div>
+
+</div>
+
+
+<!-- ══════════════════════════════════════
+     SECTION 4: FABRIC DATA LIFECYCLE CONTEXT
+════════════════════════════════════════ -->
+<div class="sec">
+  <div class="divider"></div>
+  <div class="sec-head" style="color:var(--muted)">
+    <span style="display:block;width:3px;height:16px;border-radius:2px;background:#a67cff"></span>
+    <span class="sec-num">04</span> Where We Sit in Microsoft Fabric's Data Lifecycle
+  </div>
+
+  <div style="font-size:10px;color:var(--text2);margin-bottom:12px">
+    Microsoft's full data lifecycle has 5 stages. Your current architecture deliberately uses 3 of them — this is a conscious, valid architectural decision, not a gap.
+  </div>
+
+  <!-- Lifecycle strip -->
+  <div style="display:flex;gap:0;align-items:stretch;margin-bottom:16px;border-radius:8px;overflow:hidden;border:1px solid #1e2d4a;">
+
+    <!-- Stage 1: Ingest -->
+    <div style="flex:1;background:#0a1e10;border-right:1px solid #1e2d4a;padding:12px 10px;position:relative;">
+      <div style="font-size:8px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#4ecb8d;margin-bottom:6px;">① Ingest</div>
+      <div style="font-size:10px;font-weight:700;color:#fff;margin-bottom:4px;">Cosmos DB Mirroring</div>
+      <div style="font-size:8px;color:var(--muted);line-height:1.5">Change Feed → OneLake Delta Parquet. Continuous, near real-time.</div>
+      <div style="margin-top:8px;display:inline-block;background:#0d2a18;border:1px solid #4ecb8d;border-radius:3px;font-size:7.5px;font-weight:700;color:#4ecb8d;padding:2px 7px;">✅ YOUR SETUP</div>
+    </div>
+
+    <!-- Stage 2: Store -->
+    <div style="flex:1;background:#0a1e10;border-right:1px solid #1e2d4a;padding:12px 10px;">
+      <div style="font-size:8px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#4ecb8d;margin-bottom:6px;">② Store</div>
+      <div style="font-size:10px;font-weight:700;color:#fff;margin-bottom:4px;">OneLake + SQL Endpoint</div>
+      <div style="font-size:8px;color:var(--muted);line-height:1.5">Delta Parquet on OneLake. Auto-provisioned read-only SQL Analytics Endpoint.</div>
+      <div style="margin-top:8px;display:inline-block;background:#0d2a18;border:1px solid #4ecb8d;border-radius:3px;font-size:7.5px;font-weight:700;color:#4ecb8d;padding:2px 7px;">✅ YOUR SETUP</div>
+    </div>
+
+    <!-- Stage 3: Prepare & Transform -->
+    <div style="flex:1;background:#141008;border-right:1px solid #1e2d4a;padding:12px 10px;">
+      <div style="font-size:8px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#888;margin-bottom:6px;">③ Prepare &amp; Transform</div>
+      <div style="font-size:10px;font-weight:700;color:#666;margin-bottom:4px;">Lakehouse / Warehouse</div>
+      <div style="font-size:8px;color:#555;line-height:1.5">Dataflows, Notebooks, T-SQL. Clean, join, reshape data before BI consumption.</div>
+      <div style="margin-top:8px;display:inline-block;background:#1a1008;border:1px dashed #8b5a20;border-radius:3px;font-size:7.5px;font-weight:700;color:#cc8840;padding:2px 7px;">⏭ SKIPPED — not needed</div>
+    </div>
+
+    <!-- Stage 4: Analyze & Train -->
+    <div style="flex:1;background:#141008;border-right:1px solid #1e2d4a;padding:12px 10px;">
+      <div style="font-size:8px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#888;margin-bottom:6px;">④ Analyze &amp; Train</div>
+      <div style="font-size:10px;font-weight:700;color:#666;margin-bottom:4px;">ML / AI / Notebooks</div>
+      <div style="font-size:8px;color:#555;line-height:1.5">Machine learning models, advanced analytics, AI agents, Spark notebooks.</div>
+      <div style="margin-top:8px;display:inline-block;background:#1a1008;border:1px dashed #555;border-radius:3px;font-size:7.5px;font-weight:700;color:#666;padding:2px 7px;">⏭ SKIPPED — not in scope</div>
+    </div>
+
+    <!-- Stage 5: Visualize -->
+    <div style="flex:1;background:#0a1e10;padding:12px 10px;">
+      <div style="font-size:8px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#4ecb8d;margin-bottom:6px;">⑤ Visualize</div>
+      <div style="font-size:10px;font-weight:700;color:#fff;margin-bottom:4px;">Power BI Reports</div>
+      <div style="font-size:8px;color:var(--muted);line-height:1.5">Direct Lake semantic model. Interactive reports for ~100 business users.</div>
+      <div style="margin-top:8px;display:inline-block;background:#0d2a18;border:1px solid #4ecb8d;border-radius:3px;font-size:7.5px;font-weight:700;color:#4ecb8d;padding:2px 7px;">✅ YOUR SETUP</div>
+    </div>
+
+  </div>
+
+  <!-- Storage items comparison -->
+  <div style="font-size:10px;color:var(--text2);margin-bottom:8px;font-weight:600">Fabric Storage Items — Full Menu vs What You Use</div>
+  <table>
+    <tr>
+      <th style="width:18%">Storage Item</th>
+      <th style="width:20%">Best For</th>
+      <th style="width:20%">SQL Support</th>
+      <th style="width:20%">In Your Architecture?</th>
+      <th>Notes</th>
+    </tr>
+    <tr>
+      <td><strong>Mirrored DB</strong></td>
+      <td>Real-time replication from operational DBs</td>
+      <td class="td-note">Read-only via SQL Endpoint</td>
+      <td><span style="color:#4ecb8d;font-weight:700">✅ Yes — core item</span></td>
+      <td class="td-note">Cosmos DB → OneLake via Change Feed. Your ingestion layer.</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>OneLake</strong></td>
+      <td>Central storage for all Fabric items</td>
+      <td class="td-note">Via SQL Endpoint or Spark</td>
+      <td><span style="color:#4ecb8d;font-weight:700">✅ Yes — underlying storage</span></td>
+      <td class="td-note">All mirrored Delta Parquet files land here automatically.</td>
+    </tr>
+    <tr>
+      <td><strong>SQL Analytics Endpoint</strong></td>
+      <td>Read-only T-SQL queries over mirrored/lakehouse data</td>
+      <td class="td-note">SELECT only — no DDL/DML</td>
+      <td><span style="color:#4ecb8d;font-weight:700">✅ Yes — auto-provisioned</span></td>
+      <td class="td-note">Not a warehouse. A read window over your Delta files.</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>Lakehouse</strong></td>
+      <td>Big data + transformations + Spark notebooks</td>
+      <td class="td-note">Read-only SQL Endpoint</td>
+      <td><span style="color:#888">❌ Not used</span></td>
+      <td class="td-note">Would add value if joins or transformations are needed in future.</td>
+    </tr>
+    <tr>
+      <td><strong>Data Warehouse</strong></td>
+      <td>Full T-SQL, stored procedures, ACID transactions</td>
+      <td class="td-note">Full read/write T-SQL</td>
+      <td><span style="color:#888">❌ Not used</span></td>
+      <td class="td-note">Would add value if complex SQL business logic is needed in future.</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>Eventhouse (KQL)</strong></td>
+      <td>Real-time streaming &amp; telemetry analytics</td>
+      <td class="td-note">Kusto Query Language</td>
+      <td><span style="color:#888">❌ Not used</span></td>
+      <td class="td-note">Not applicable — Cosmos DB mirroring is near real-time, not streaming telemetry.</td>
+    </tr>
+    <tr>
+      <td><strong>Semantic Model</strong></td>
+      <td>Business logic, measures, hierarchies for Power BI</td>
+      <td class="td-note">DAX / Power BI</td>
+      <td><span style="color:#4ecb8d;font-weight:700">✅ Yes — Direct Lake mode</span></td>
+      <td class="td-note">Sits between SQL Endpoint and Power BI reports.</td>
+    </tr>
+  </table>
+
+  <!-- Future state triggers -->
+  <div style="margin-top:14px;font-size:10px;color:var(--text2);font-weight:600;margin-bottom:8px">Future State — When to Evolve This Architecture</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+
+    <div style="background:#0f0820;border:1px dashed #5a3590;border-radius:6px;padding:10px 12px;">
+      <div style="font-size:9.5px;font-weight:700;color:var(--fb-accent);margin-bottom:5px">➕ Add Lakehouse</div>
+      <div style="font-size:8.5px;color:var(--muted);line-height:1.6">
+        · Need to join Cosmos data with another source<br>
+        · Transformations required (clean, reshape)<br>
+        · Team starts using Notebooks / Dataflows<br>
+        · Medallion architecture (Bronze/Silver/Gold)
+      </div>
+    </div>
+
+    <div style="background:#0f0820;border:1px dashed #5a3590;border-radius:6px;padding:10px 12px;">
+      <div style="font-size:9.5px;font-weight:700;color:var(--fb-accent);margin-bottom:5px">➕ Add Data Warehouse</div>
+      <div style="font-size:8.5px;color:var(--muted);line-height:1.6">
+        · Complex T-SQL business logic needed<br>
+        · Stored procedures / views required<br>
+        · Cross-workload consolidated reporting<br>
+        · Team prefers SQL-first development
+      </div>
+    </div>
+
+    <div style="background:#0f0820;border:1px dashed #5a3590;border-radius:6px;padding:10px 12px;">
+      <div style="font-size:9.5px;font-weight:700;color:var(--fb-accent);margin-bottom:5px">➕ Add Eventhouse / ML</div>
+      <div style="font-size:8.5px;color:var(--muted);line-height:1.6">
+        · Sub-second real-time dashboards needed<br>
+        · IoT / telemetry data streams introduced<br>
+        · Predictive analytics / ML models required<br>
+        · AI Copilot / natural language BI use cases
+      </div>
+    </div>
+
+  </div>
+
+  <div style="margin-top:10px;background:#0a0f18;border:1px solid #1e2d4a;border-radius:6px;padding:8px 12px;font-size:9px;color:var(--muted);line-height:1.7">
+    <strong style="color:#a0b8e0">Architectural Decision Record:</strong> Lakehouse and Data Warehouse were evaluated and determined unnecessary at this stage. Current requirements — no transformations, no joins, no cross-workspace reporting, independent workload workspaces — are fully satisfied by the Cosmos DB Mirroring → OneLake → SQL Analytics Endpoint → Semantic Model → Power BI path. These options are documented here as future-state upgrade paths when requirements evolve.
+  </div>
+
+</div>
+
+
+<!-- ══════════════════════════════════════
+     SECTION 5: NETWORK & DATA READ COSTS
+════════════════════════════════════════ -->
+<div class="sec">
+  <div class="divider"></div>
+  <div class="sec-head" style="color:var(--muted)">
+    <span style="display:block;width:3px;height:16px;border-radius:2px;background:var(--orange)"></span>
+    <span class="sec-num">05</span> Network &amp; Data Read Costs in Microsoft Fabric
+  </div>
+
+  <div style="font-size:10px;color:var(--text2);margin-bottom:12px">
+    Beyond the F64 reserved capacity, there are several cost categories to be aware of — most of which are <strong style="color:#4ecb8d">$0 for your current setup</strong>, but worth documenting for future planning.
+  </div>
+
+  <!-- Network cost banner -->
+  <div style="background:#140e04;border:1px solid #8b5a20;border-radius:7px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:flex-start;gap:10px;">
+    <div style="font-size:20px;flex-shrink:0">⚠️</div>
+    <div>
+      <div style="font-size:10px;font-weight:700;color:var(--orange);margin-bottom:3px">Network Billing — Not Live Yet, But Coming</div>
+      <div style="font-size:9px;color:var(--muted);line-height:1.7">
+        Microsoft has announced that network billing for Fabric is coming soon. At least 90 days notice will be given before charges begin, along with pricing details and usage monitoring guidance. When live, it will apply to data transfer charges based on the source/destination of each storage access. <strong style="color:#cc8840">Since your Cosmos DB and Fabric capacity are in the same Azure region, this will likely remain $0 for your setup even after billing goes live.</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cost categories table -->
+  <table>
+    <tr>
+      <th style="width:22%">Cost Category</th>
+      <th style="width:20%">How it Works</th>
+      <th style="width:15%">Rate</th>
+      <th style="width:18%">Your Setup</th>
+      <th>Impact</th>
+    </tr>
+
+    <!-- Network costs -->
+    <tr>
+      <td><strong>Network Ingress</strong><br><span class="td-note">Cosmos DB → Fabric (mirroring)</span></td>
+      <td class="td-note">Data flowing INTO Azure / same region is free</td>
+      <td class="td-amt" style="color:#4ecb8d">$0</td>
+      <td><span style="color:#4ecb8d;font-weight:700">✅ Same region</span></td>
+      <td class="td-note">No charge. Cosmos DB and Fabric in same Azure region.</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>Network Egress</strong><br><span class="td-note">Cross-region data transfer</span></td>
+      <td class="td-note">~$0.087/GB if data crosses Azure regions</td>
+      <td class="td-driver">$0.087/GB</td>
+      <td><span style="color:#4ecb8d;font-weight:700">✅ Same region → $0</span></td>
+      <td class="td-note">Would apply if workspaces or consumers are in a different region.</td>
+    </tr>
+    <tr>
+      <td><strong>Network Billing (future)</strong><br><span class="td-note">Per storage access charge</span></td>
+      <td class="td-note">Not yet live — 90 days notice required before activation</td>
+      <td class="td-note">TBA by Microsoft</td>
+      <td><span style="color:var(--orange);font-weight:700">⚠️ Watch for announcement</span></td>
+      <td class="td-note">Monitor Microsoft Fabric blog. Same-region setup should minimize exposure.</td>
+    </tr>
+
+    <!-- Data read costs -->
+    <tr class="hl">
+      <td><strong>OneLake Read Transactions</strong><br><span class="td-note">Power BI reading Delta files</span></td>
+      <td class="td-note">No separate $ charge — reads consume CUs from F64 pool instead</td>
+      <td class="td-amt" style="color:#4ecb8d">$0 extra</td>
+      <td><span style="color:#4ecb8d;font-weight:700">✅ Covered by F64</span></td>
+      <td class="td-note">Every Power BI report open draws CUs. 100 concurrent users = CU spike — F64 smoothing absorbs short bursts.</td>
+    </tr>
+    <tr>
+      <td><strong>OneLake Write Transactions</strong><br><span class="td-note">Mirroring writing Delta files</span></td>
+      <td class="td-note">No separate $ charge — writes consume CUs from F64 pool</td>
+      <td class="td-amt" style="color:#4ecb8d">$0 extra</td>
+      <td><span style="color:#4ecb8d;font-weight:700">✅ Covered by F64</span></td>
+      <td class="td-note">High-frequency updates (e.g. 10K rows/min) increase CU draw from mirroring — monitor utilization.</td>
+    </tr>
+
+    <!-- Mirroring storage -->
+    <tr class="hl">
+      <td><strong>Mirroring Storage</strong><br><span class="td-note">Delta Parquet files in OneLake</span></td>
+      <td class="td-note">Free up to SKU limit. F64 = 64TB free mirroring storage</td>
+      <td class="td-amt" style="color:#4ecb8d">$0</td>
+      <td><span style="color:#4ecb8d;font-weight:700">✅ ~150GB used of 64TB</span></td>
+      <td class="td-note">Effectively unlimited for your dataset size. Would need ~430× data growth to hit the limit.</td>
+    </tr>
+
+    <!-- Optional / hidden costs -->
+    <tr>
+      <td><strong>BCDR Storage</strong><br><span class="td-note">Optional disaster recovery replica</span></td>
+      <td class="td-note">Creates a secondary copy of OneLake data in a paired region</td>
+      <td class="td-driver">$0.0414/GB/mo</td>
+      <td><span style="color:#888">❌ Not enabled</span></td>
+      <td class="td-note">If enabled: ~150GB × $0.0414 = ~$6/mo. Only enable if disaster recovery SLA requires it.</td>
+    </tr>
+    <tr class="hl">
+      <td><strong>KQL Cache Storage</strong><br><span class="td-note">Eventhouse / real-time analytics only</span></td>
+      <td class="td-note">Fast Kusto query cache — only applies if Eventhouse is used</td>
+      <td class="td-driver">$0.246/GB/mo</td>
+      <td><span style="color:#888">❌ Not applicable</span></td>
+      <td class="td-note">Not relevant — you are not using Eventhouse or KQL in your architecture.</td>
+    </tr>
+    <tr>
+      <td><strong>Soft-Delete Retention</strong><br><span class="td-note">Deleted files held 7–90 days</span></td>
+      <td class="td-note">Deleted data billed at same rate as active data during retention window</td>
+      <td class="td-driver">$0.023/GB/mo</td>
+      <td><span style="color:var(--orange)">⚠️ Low risk — monitor</span></td>
+      <td class="td-note">Default 7-day retention. Old mirroring snapshots could accumulate. Audit OneLake storage monthly.</td>
+    </tr>
+
+  </table>
+
+  <!-- CU sharing visual -->
+  <div style="margin-top:14px;font-size:10px;color:var(--text2);font-weight:600;margin-bottom:8px">How Your F64 CU Pool Is Shared — What Competes for Capacity</div>
+  <div style="background:#0d1320;border:1px solid #1e2d4a;border-radius:7px;padding:12px 14px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin-bottom:10px;">
+
+      <div style="flex:1;min-width:130px;background:#0a1e10;border:1px solid var(--cn-border);border-radius:5px;padding:8px 10px;">
+        <div style="font-size:9px;font-weight:700;color:var(--cn-accent);margin-bottom:4px">🔄 Mirroring Compute</div>
+        <div style="font-size:8px;color:var(--muted);line-height:1.5">Change feed polling + Delta file writes. Increases with update frequency. 10K row burst = temporary CU spike.</div>
+        <div style="margin-top:5px;font-size:8px;font-weight:700;color:var(--cn-accent)">Priority: Background</div>
+      </div>
+
+      <div style="color:var(--muted);display:flex;align-items:center;font-size:12px">+</div>
+
+      <div style="flex:1;min-width:130px;background:#0a1e10;border:1px solid var(--cn-border);border-radius:5px;padding:8px 10px;">
+        <div style="font-size:9px;font-weight:700;color:var(--cn-accent);margin-bottom:4px">📊 Power BI Queries</div>
+        <div style="font-size:8px;color:var(--muted);line-height:1.5">Direct Lake reads on Delta files. 100 concurrent users at 9am = largest single CU demand spike in your setup.</div>
+        <div style="margin-top:5px;font-size:8px;font-weight:700;color:var(--gold)">Priority: Interactive</div>
+      </div>
+
+      <div style="color:var(--muted);display:flex;align-items:center;font-size:12px">+</div>
+
+      <div style="flex:1;min-width:130px;background:#0a1e10;border:1px solid var(--cn-border);border-radius:5px;padding:8px 10px;">
+        <div style="font-size:9px;font-weight:700;color:var(--cn-accent);margin-bottom:4px">🔍 SQL Endpoint Queries</div>
+        <div style="font-size:8px;color:var(--muted);line-height:1.5">Ad-hoc T-SQL queries against mirrored data by Admin/Contributor roles. Low frequency but can be CU-heavy for complex queries.</div>
+        <div style="margin-top:5px;font-size:8px;font-weight:700;color:var(--muted)">Priority: Background</div>
+      </div>
+
+      <div style="color:var(--muted);display:flex;align-items:center;font-size:18px;font-weight:300">=</div>
+
+      <div style="flex:1;min-width:130px;background:#0d2137;border:1.5px solid var(--az-accent);border-radius:5px;padding:8px 10px;">
+        <div style="font-size:9px;font-weight:700;color:var(--az-accent);margin-bottom:4px">⚡ F64 CU Pool</div>
+        <div style="font-size:8px;color:var(--muted);line-height:1.5">64 CUs shared. Smoothing absorbs short bursts. Sustained overload = throttling (no extra charge, but slower performance).</div>
+        <div style="margin-top:5px;font-size:8px;font-weight:700;color:var(--az-accent)">Monitor in Metrics App</div>
+      </div>
+
+    </div>
+
+    <div style="font-size:8.5px;color:var(--muted);line-height:1.7;border-top:1px solid #1e2d4a;padding-top:8px">
+      <strong style="color:#a0b8e0">Smoothing:</strong> F64 reserved capacity uses a 24-hour smoothing window — short CU bursts are absorbed without throttling or extra charges. &nbsp;|&nbsp;
+      <strong style="color:#a0b8e0">Throttling risk:</strong> If CU demand is consistently high across all three workloads simultaneously (heavy mirroring + 100 users + SQL queries at the same time), Power BI reports may slow down. &nbsp;|&nbsp;
+      <strong style="color:#a0b8e0">Recommendation:</strong> Check the Fabric Capacity Metrics App weekly to monitor CU utilization per workload and identify bottlenecks early.
+    </div>
+  </div>
+
+  <!-- Summary verdict -->
+  <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+    <div style="background:#0a1e10;border:1px solid var(--cn-border);border-radius:6px;padding:9px 12px;">
+      <div style="font-size:9.5px;font-weight:700;color:var(--cn-accent);margin-bottom:5px">✅ Your Current Cost = $0 for Network &amp; Reads</div>
+      <div style="font-size:8.5px;color:var(--muted);line-height:1.7">
+        Same-region setup → no egress<br>
+        OneLake reads/writes → draw from F64 (already paid)<br>
+        Mirroring storage → 150GB of 64TB free limit<br>
+        BCDR / KQL cache → not enabled
+      </div>
+    </div>
+    <div style="background:#140e04;border:1px solid #8b5a20;border-radius:6px;padding:9px 12px;">
+      <div style="font-size:9.5px;font-weight:700;color:var(--orange);margin-bottom:5px">⚠️ Three Things to Watch</div>
+      <div style="font-size:8.5px;color:var(--muted);line-height:1.7">
+        1 · <strong style="color:#cc8840">Network billing</strong> — monitor Microsoft announcement (90-day notice)<br>
+        2 · <strong style="color:#cc8840">CU utilization</strong> — check Fabric Metrics App; sustained >80% risks throttling<br>
+        3 · <strong style="color:#cc8840">Soft-delete accumulation</strong> — audit OneLake monthly for stale snapshots
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>
